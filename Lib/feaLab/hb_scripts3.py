@@ -1,79 +1,147 @@
 #!/usr/bin/env python3
+# this_file: Lib/feaLab/hb_scripts3.py
+"""Convert between Unicode (ISO 15924) and OpenType script tags.
+
+A glyph's script has two names. Unicode calls Cyrillic ``Cyrl`` (ISO 15924);
+OpenType calls it ``cyrl`` (and sometimes splits a script across several tags,
+e.g. Devanagari's old ``deva`` and new ``dev2``). Getting a font's
+``languagesystem`` lines right means translating between the two, and this
+module does exactly that by asking HarfBuzz.
+
+It uses the `harfpy <https://github.com/ldo/harfpy>`_ ctypes bindings, so
+HarfBuzz must be installed (``brew install harfbuzz`` on macOS). The import is
+lazy: functions that need HarfBuzz load it on first call, so the rest of the
+module — notably the ``languagesystem`` parsing in
+:func:`updateLanguageSystemsInFea` — imports and works without it.
+
+The underlying tag tables live in HarfBuzz itself:
+https://github.com/harfbuzz/harfbuzz/blob/main/src/hb-ot-tag.cc
 """
-Mini-module to convert between Unicode and OpenType
-script tags.
 
-Uses the 'harfpy' ctypes-based Python 3 bindings for HarfBuzz
-https://github.com/ldo/harfpy
-
-1. Until https://github.com/ldo/harfpy/pull/12 is merged, use:
-https://github.com/twardoch/harfpy
-
-2. On macOS, works with HarfBuzz installed via
-brew install harfbuzz
-
-3. On Windows, should work with the prebuilt binaries from
-https://www.freedesktop.org/software/harfbuzz/release/
-
-4. The actual conversion functions are implemented in:
-https://github.com/harfbuzz/harfbuzz/blob/master/src/hb-ot-tag.cc
-"""
-
-__version__ = "0.0.1"
+from __future__ import annotations
 
 import re
+from typing import Any
 
 import fontTools.unicodedata as ud
-import harfbuzz as hb
-from fontTools.misc.py23 import *
 
-hbu = hb.UnicodeFuncs.get_default()
+__version__ = "1.0"
 
-
-def _getTag(s):
-    s = s.ljust(4)[:4].encode()
-    return hb.HB.TAG(s)
+# HarfBuzz handles, resolved lazily by _hb() so the module imports without it.
+_hb: Any = None
+_hbu: Any = None
 
 
-def isoScript(s):
+def _harfbuzz() -> Any:
+    """Import and cache the ``harfbuzz`` module, or raise a clear error.
+
+    Returns:
+        The imported ``harfbuzz`` module.
+
+    Raises:
+        RuntimeError: if the ``harfbuzz`` (harfpy) bindings are not installed.
+    """
+    global _hb, _hbu
+    if _hb is None:
+        try:
+            import harfbuzz as hb
+        except ImportError as exc:  # pragma: no cover - depends on env
+            raise RuntimeError(
+                "The 'harfbuzz' (harfpy) bindings are required for script "
+                "conversion. Install HarfBuzz and: pip install harfbuzz"
+            ) from exc
+        _hb = hb
+        _hbu = hb.UnicodeFuncs.get_default()
+    return _hb
+
+
+def _getTag(s: str) -> int:
+    """Turn a 4-letter script string into a HarfBuzz tag integer."""
+    tag_bytes = s.ljust(4)[:4].encode()
+    return _harfbuzz().HB.TAG(tag_bytes)
+
+
+def isoScript(s: str) -> str:
+    """Return the ISO 15924 script tag for an OpenType script tag.
+
+    Args:
+        s: an OpenType script tag such as ``"cyrl"`` or ``"dev2"``.
+
+    Returns:
+        The ISO 15924 tag (e.g. ``"Cyrl"``), or ``"Zyyy"`` (Common) if unknown.
+    """
+    hb = _harfbuzz()
     tag = _getTag(s)
     rtag = hb.script_to_iso15924_tag(hb.hb.hb_ot_tag_to_script(tag))
     if rtag == 0:
         return "Zyyy"
-    else:
-        return hb.tag_to_string(rtag)
+    return hb.tag_to_string(rtag)
 
 
-def otScripts(s):
+def otScripts(s: str) -> list[str]:
+    """Return the OpenType script tags for a script.
+
+    Args:
+        s: an ISO 15924 or OpenType script tag.
+
+    Returns:
+        The OpenType tags for the script, most-specific first (e.g.
+        ``["dev2", "deva"]``), or ``["DFLT"]`` for uncased/common scripts.
+    """
+    hb = _harfbuzz()
     s = isoScript(s)
     if s in ("Zinh", "Zyyy", "Zzzz"):
         return ["DFLT"]
-    else:
-        tag = _getTag(s)
-        scripts = [hb.tag_to_string(tag) for tag in hb.ot_tags_from_script(tag)]
-        if scripts[1] == "DFLT":
-            return scripts[:1]
-        else:
-            return scripts
+    tag = _getTag(s)
+    scripts = [hb.tag_to_string(t) for t in hb.ot_tags_from_script(tag)]
+    if scripts[1] == "DFLT":
+        return scripts[:1]
+    return scripts
 
 
-def otScript(s):
+def otScript(s: str) -> str:
+    """Return the single most-specific OpenType script tag for a script."""
     return otScripts(s)[0]
 
 
-def charScript(char):
-    code = byteord(char)
-    return hb.tag_to_string(hbu.script(code))
+def charScript(char: str) -> str:
+    """Return the OpenType script tag of a single character's script."""
+    hb = _harfbuzz()
+    code = ord(char)
+    return hb.tag_to_string(_hbu.script(code))
 
 
-def getIsoToOtScriptMap():
-    OTSCRIPTS = {
-        isoScript: otScripts(isoScript) for isoScript in ud.Scripts.NAMES.keys()
-    }
-    return OTSCRIPTS
+def getIsoToOtScriptMap() -> dict[str, list[str]]:
+    """Build a map from every known ISO 15924 tag to its OpenType tags."""
+    return {iso: otScripts(iso) for iso in ud.Scripts.NAMES.keys()}
 
 
-def updateLanguageSystemsInFea(feaText="", ftFont=None, unicodes=[]):
+def updateLanguageSystemsInFea(
+    feaText: str = "",
+    ftFont: Any = None,
+    unicodes: list[int] | None = None,
+) -> str:
+    """Rewrite the ``languagesystem`` block of an FEA file.
+
+    Strips the existing ``languagesystem`` statements, works out which scripts
+    the font actually covers (from ``ftFont``'s cmap and/or an explicit
+    ``unicodes`` list), and prepends a clean, de-duplicated, sorted block —
+    always led by ``DFLT dflt`` and ``latn dflt`` — to the remaining feature
+    code.
+
+    Args:
+        feaText: the FEA source to rewrite.
+        ftFont: an optional ``fontTools.ttLib.TTFont`` whose cmap supplies the
+            covered code points.
+        unicodes: an optional explicit list of code points to include. Passing
+            neither ``ftFont`` nor ``unicodes`` only normalizes the existing
+            ``languagesystem`` lines and needs no HarfBuzz.
+
+    Returns:
+        The rewritten FEA text.
+    """
+    if unicodes is None:
+        unicodes = []
     if ftFont:
         unicodes = []
         tCmap = ftFont["cmap"]
@@ -100,14 +168,14 @@ def updateLanguageSystemsInFea(feaText="", ftFont=None, unicodes=[]):
         else:
             feaLines.append(line)
     for u in unicodes:
-        langsys = (otScript(charScript(u)), "dflt")
-        langsyses.append(langsys)
+        langsyses.append((otScript(charScript(chr(u))), "dflt"))
+    # DFLT and latn must come first; the rest follow de-duplicated and sorted.
     langsysesFirst = [("DFLT", "dflt"), ("latn", "dflt")]
-    langsyses = set(langsyses) - set(langsysesFirst)
-    langsyses = langsysesFirst + sorted(list(langsyses))
-    langsysLines = [f"languagesystem {l[0]} {l[1]};" for l in langsyses]
-    feaText = "\n".join(langsysLines + feaLines)
-    return feaText
+    rest = sorted(set(langsyses) - set(langsysesFirst))
+    langsysLines = [
+        f"languagesystem {script} {lang};" for script, lang in langsysesFirst + rest
+    ]
+    return "\n".join(langsysLines + feaLines)
 
 
 if __name__ == "__main__":
@@ -131,7 +199,7 @@ languagesystem latn PLK;
 languagesystem cyrl dflt;
 languagesystem cyrl SRB;
 # Comment
-feature smcp { 
+feature smcp {
   sub a by a.sc;
 } smcp;
 """

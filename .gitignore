@@ -130,3 +130,9 @@ ENV/
 
 # Rope project settings
 .ropeproject
+# hatch-vcs generated version file
+Lib/feaLab/_version.py
+
+# Tooling caches
+.ruff_cache/
+.pytest_cache/

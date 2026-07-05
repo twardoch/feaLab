@@ -1,1 +1,8 @@
-theme: jekyll-theme-minimal
+title: feaLab
+description: Tools for OpenType Layout features and the AFDKO FEA language
+remote_theme: just-the-docs/just-the-docs
+url: https://twardoch.github.io/feaLab
+plugins:
+  - jekyll-remote-theme
+aux_links:
+  GitHub: https://github.com/twardoch/feaLab

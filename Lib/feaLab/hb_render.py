@@ -1,36 +1,41 @@
-#!/usr/bin/env python
-"""hb_render.py
+#!/usr/bin/env python3
+# this_file: Lib/feaLab/hb_render.py
+"""Render and shape text with HarfBuzz from Python.
 
-hb_render.HarfBuzzRenderer class
+``HarfBuzzRenderer`` drives the ``hb-shape`` and ``hb-view`` command-line
+tools that ship with HarfBuzz. ``hb-shape`` reports the glyphs, positions and
+advances that a font produces for a run of text; ``hb-view`` draws that run to
+SVG, PNG or PDF. This class hands them their many flags in a readable way and
+returns parsed results.
 
-wraps the 'hb-view' and 'hb-shape' Harfbuzz utilities
-* https://github.com/behdad/harfbuzz
-using the Python 'sh' module
-* https://amoffat.github.io/sh/
-* https://pypi.python.org/pypi/sh
-
+The tools are invoked through the `sh <https://sh.readthedocs.io/>`_ module,
+so HarfBuzz must be installed and on ``PATH`` (``brew install harfbuzz`` on
+macOS). See <https://github.com/harfbuzz/harfbuzz>.
 """
+
+from __future__ import annotations
 
 import json
 import os.path
 import sys
 import warnings
+from typing import Any
 
 try:
     from sh import hb_shape
 except ImportError:
-    warnings.warn("Run: brew install harfbuzz")
-    warnings.warn("Run: pip install --user sh")
+    hb_shape = None  # type: ignore[assignment]
+    warnings.warn("`hb-shape` not found. Run: brew install harfbuzz", stacklevel=2)
+
 try:
     from sh import hb_view
 
     HB_VIEW = True
-    """
-    """
 except ImportError:
+    hb_view = None  # type: ignore[assignment]
     HB_VIEW = False
 
-__version__ = "0.3"
+__version__ = "1.0"
 
 
 class HarfBuzzRenderer:
@@ -156,13 +161,18 @@ class HarfBuzzRenderer:
 
     """
 
-    def __init__(self, font_file=None, face_index=0, text=""):
-        """Initialize the HarfBuzzRenderer() object
+    def __init__(
+        self,
+        font_file: str | None = None,
+        face_index: int = 0,
+        text: str = "",
+    ) -> None:
+        """Initialize the HarfBuzzRenderer() object.
 
         Args:
-            font_file (str, optional): the path to the font file
-            face_index (int, optional): the face index in a TTC file, 0 if non-TTC
-            text (unicode, optional): Unicode text string to shape or render
+            font_file: the path to the font file
+            face_index: the face index in a TTC file, 0 if non-TTC
+            text: Unicode text string to shape or render
         """
         self.best_shaper = "ot"
         self.all_shapers = [self.best_shaper]
@@ -179,43 +189,38 @@ class HarfBuzzRenderer:
         self.direction = "auto"
         self.language = "en"
         self.script = "auto"
-        self.features = []
+        self.features: list[str] = []
 
-        self.bot = False  #
-        self.eot = False  #
-        self.text_before = ""  #
-        self.text_after = ""  #
+        self.bot = False
+        self.eot = False
+        self.text_before = ""
+        self.text_after = ""
 
-        self.preserve_default_ignorables = False  #
-        self.utf8_clusters = False  #
-        self.cluster_level = 0  #
-        self.normalize_glyphs = False  #
-        self.num_iterations = 1  #
+        self.preserve_default_ignorables = False
+        self.utf8_clusters = False
+        self.cluster_level = 0
+        self.normalize_glyphs = False
+        self.num_iterations = 1
         self.use_glyph_indexes = False  # Output glyph indices instead of names
 
-        self.annotate = False  # Annotate output toing
-        self.background = (
-            "#ffffff"  # Set background color (rrggbb/rrggbbaa default: #FFFFFF)
-        )
-        self.foreground = (
-            "#000000"  # Set foreground color (rrggbb/rrggbbaa, default: #000000)
-        )
-        self.line_space = 0  # Set space between lines in units (default: 0)
-        self.margin = [
-            16,
-            16,
-            16,
-            16,
-        ]  # Margin around output (one to four numbers , default: 16)
+        self.annotate = False
+        self.background = "#ffffff"  # rrggbb / rrggbbaa
+        self.foreground = "#000000"  # rrggbb / rrggbbaa
+        self.line_space = 0  # extra gap between lines, in font units
+        # One value, or up to four (top, right, bottom, left), in font units.
+        self.margin: int | list[int] = [16, 16, 16, 16]
 
-    def updateShapers(self):
-        """Optional method to call `hb-shape`, get the list of HarfBuzz available
-        shapers and assign them to self.all_shapers. Also populate self.best_shaper
-        and self.os_shaper (the native platform shaper).
+    def updateShapers(self) -> None:
+        """Ask ``hb-shape`` which shapers this HarfBuzz build offers.
 
-        Returns:
-            None:
+        Fills ``all_shapers`` with the full list and picks ``os_shaper`` (the
+        native platform shaper) and ``best_shaper``. On a build without the
+        cross-platform ``ot`` shaper, ``best_shaper`` falls back to the native
+        one.
         """
+        if hb_shape is None:
+            warnings.warn("`hb-shape` not available", stacklevel=2)
+            return
         self.all_shapers = str(hb_shape(list_shapers=True)).splitlines()
         if sys.platform.startswith("win32"):
             if (
@@ -231,69 +236,65 @@ class HarfBuzzRenderer:
         if "ot" not in self.all_shapers:
             self.best_shaper = self.os_shaper
 
-    def openFont(self, font_file, face_index=0):
-        """Convenience method to load a new font file
+    def openFont(self, font_file: str, face_index: int = 0) -> None:
+        """Load a new font file, warning (and clearing state) if it is missing.
 
         Args:
-            font_file (str):
-            face_index (int, optional):
+            font_file: path to the font file
+            face_index: the face index in a TTC file, 0 if non-TTC
         """
         if os.path.exists(font_file):
             self.font_file = font_file
             self.face_index = face_index
         else:
-            warnings.warn("Cannot open %s" % (font_file))
+            warnings.warn(f"Cannot open {font_file}", stacklevel=2)
             self.font_file = None
             self.face_index = 0
 
-    def _hb_shape(self, **kwargs):
-        """Low-level method to call the `hb-shape` tool via the
-        hb_shape virtual function provided by the `sh` module.
+    def _hb_shape(self, **kwargs: Any) -> Any:
+        """Call ``hb-shape`` through the `sh` module.
 
         Args:
-            **kwargs (): passed from self.toJson()
-                must be compatible with the `hb-shape` arguments
-                where `--option-name=value` translates to option_name=value
+            **kwargs: passed from ``toJson()``; each ``option_name=value``
+                becomes an ``--option-name=value`` flag.
 
         Returns:
-            sh.RunningCommand:
+            The ``sh.RunningCommand`` for the invocation.
         """
+        if hb_shape is None:
+            raise RuntimeError("`hb-shape` not available; install HarfBuzz")
         return hb_shape(**kwargs)
 
-    def _hb_view(self, **kwargs):
-        """Low-level method to call the `hb-view` tool via the
-        hb_view virtual function provided by the `sh` module.
+    def _hb_view(self, **kwargs: Any) -> Any:
+        """Call ``hb-view`` through the `sh` module.
 
         Args:
-            **kwargs (): passed from self.toImage()
-                must be compatible with the `hb-view` arguments
-                where `--option-name=value` translates to option_name=value
+            **kwargs: passed from ``toImage()``; each ``option_name=value``
+                becomes an ``--option-name=value`` flag.
 
         Returns:
-            sh.RunningCommand:
+            The ``sh.RunningCommand`` for the invocation.
         """
+        if hb_view is None:
+            raise RuntimeError("`hb-view` not available; install HarfBuzz")
         return hb_view(**kwargs)
 
-    def toJson(self, text=None):
-        """Method to call hb_shape and get back the shaped JSON
+    def toJson(self, text: str | None = None) -> list[dict[str, Any]] | None:
+        """Shape ``text`` with ``hb-shape`` and return the glyph run.
 
         Args:
-            text (unicode, optional): optional text, otherwise uses self.text
+            text: text to shape; falls back to ``self.text``.
 
         Returns:
-            None: if an error occurred
-            list[dict, ...]: parsed JSON structure in `hb-shape` output format
+            The parsed ``hb-shape`` JSON (one dict per glyph), or ``None`` if
+            HarfBuzz reported an error.
 
-        Example input:
-            hb.toJson(text='Hello'))
-
-        Example output:
+        Example:
+            >>> hb.toJson(text="Hello")  # doctest: +SKIP
             [
-                {u'g': u'H', u'cl': 0, u'dx': 0, u'dy': 0, u'ay': 0, u'ax': 741},
-                {u'g': u'e', u'cl': 1, u'dx': 0, u'dy': 0, u'ay': 0, u'ax': 421},
-                {u'g': u'l', u'cl': 2, u'dx': 0, u'dy': 0, u'ay': 0, u'ax': 258},
-                {u'g': u'l', u'cl': 3, u'dx': 0, u'dy': 0, u'ay': 0, u'ax': 253},
-                {u'g': u'o', u'cl': 4, u'dx': 0, u'dy': 0, u'ay': 0, u'ax': 510}
+                {'g': 'H', 'cl': 0, 'dx': 0, 'dy': 0, 'ay': 0, 'ax': 741},
+                {'g': 'e', 'cl': 1, 'dx': 0, 'dy': 0, 'ay': 0, 'ax': 421},
+                ...
             ]
         """
         text = text if text else self.text
@@ -326,41 +327,47 @@ class HarfBuzzRenderer:
             utf8_clusters=self.utf8_clusters,
         )
         if hb_out.stderr:
-            warnings.warn("`hb-view` returned an error: %s" % (hb_out.stderr))
+            warnings.warn(
+                f"`hb-shape` returned an error: {hb_out.stderr!r}", stacklevel=2
+            )
             return None
-        return json.loads(unicode(hb_out.stdout))
+        return json.loads(str(hb_out.stdout))
 
     def _toImage(
-        self, text=None, output_format="svg", font_size=None, output_file=False
-    ):
-        """Method to call hb_view with the desired ouput format and get back:
+        self,
+        text: str | None = None,
+        output_format: str = "svg",
+        font_size: int | None = None,
+        output_file: str | bool = False,
+    ) -> str | bytes | None:
+        """Draw ``text`` with ``hb-view`` in the requested format.
 
         Args:
-            text (unicode, optional): optional text, otherwise uses self.text
-            output_format (str): 'svg' | 'png' | 'pdf' | 'ansi' | 'ps' | 'eps'
-            font_size (int): the font size to use, 0 means 'upem', use self.font_size if omitted
-            output_file (unicode): path to output_file, or False if stdout should be used
+            text: text to render; falls back to ``self.text``.
+            output_format: 'svg' | 'png' | 'pdf' | 'ansi' | 'ps' | 'eps'
+            font_size: font size to use; 0 means 'upem'; ``None`` reuses
+                ``self.font_size``.
+            output_file: path to write to, or ``False`` to return the buffer.
 
         Returns:
-             None: if `hb-view` is not accessible or if an error occurs
-             str: SVG (UTF-8), PNG or PDF buffer
-             str: the output file path (UTF-8) if output_file was provided and the file was created
+            ``None`` if ``hb-view`` is unavailable or errored; otherwise the
+            rendered buffer (SVG text, or PNG/PDF bytes), or the output file
+            path when ``output_file`` was given and the file was created.
         """
         if not HB_VIEW:
-            warnings.warn("`hb-view` not available")
+            warnings.warn("`hb-view` not available", stacklevel=2)
             return None
         else:
             if font_size == 0:
                 self.font_size = 0
-                font_size = "upem"
+                font_size = "upem"  # type: ignore[assignment]
             elif font_size:
-                font_size = font_size
                 self.font_size = font_size
             else:
                 font_size = self.font_size
             text = text if text else self.text
             self.text = text
-            hb_in = unicode(text).encode("utf-8")
+            hb_in = text.encode("utf-8")
             hb_out = self._hb_view(
                 _encoding="UTF-8",
                 _in=hb_in,
@@ -378,7 +385,7 @@ class HarfBuzzRenderer:
                 language=self.language,
                 line_space=self.line_space,
                 margin=self.margin
-                if type(self.margin) == int
+                if isinstance(self.margin, int)
                 else " ".join(str(i) for i in self.margin),
                 no_glyph_names=self.use_glyph_indexes,
                 normalize_glyphs=self.normalize_glyphs,
@@ -396,114 +403,96 @@ class HarfBuzzRenderer:
                 utf8_clusters=self.utf8_clusters,
             )
             if hb_out.stderr:
-                warnings.warn("`hb-view` returned an error: %s" % (hb_out.stderr))
+                warnings.warn(
+                    f"`hb-view` returned an error: {hb_out.stderr!r}", stacklevel=2
+                )
                 return None
             if output_file:
-                output_path = os.path.realpath(output_file)
+                output_path = os.path.realpath(str(output_file))
                 if os.path.exists(output_path):
                     return output_path
                 else:
-                    warnings.warn("`hb-view` did not create file: %s" % (output_path))
+                    warnings.warn(
+                        f"`hb-view` did not create file: {output_path}", stacklevel=2
+                    )
                     return None
             else:
                 return hb_out.stdout
 
-    def toSVG(self, text=None, font_size=None, output_file=""):
-        """
+    def toSVG(
+        self,
+        text: str | None = None,
+        font_size: int | None = None,
+        output_file: str = "",
+    ) -> str | bytes:
+        """Render ``text`` to SVG.
 
         Args:
-            text (str):
-            font_size (int):
-            output_file (str):
+            text: text to render; falls back to ``self.text``.
+            font_size: font size to use; ``None`` reuses ``self.font_size``.
+            output_file: path to write to, or ``""`` to return the SVG buffer.
 
         Returns:
-            str:
-                * empty string if an error occurred
-                * SVG (UTF-8) content
-                * the output file path (UTF-8) if output_file was provided and the file was created
+            The SVG content (or output path), or ``""`` on error.
         """
         data = self._toImage(
             text=text, font_size=font_size, output_file=output_file, output_format="svg"
         )
-        if data:
-            return data
-        else:
-            return ""
+        return data if data else ""
 
-    def toPNG(self, text=None, font_size=None, output_file=""):
-        """
+    def toPNG(
+        self,
+        text: str | None = None,
+        font_size: int | None = None,
+        output_file: str = "",
+    ) -> str | bytes:
+        """Render ``text`` to PNG.
 
         Args:
-            text (str):
-            font_size (int):
-            output_file (str):
+            text: text to render; falls back to ``self.text``.
+            font_size: font size to use; ``None`` reuses ``self.font_size``.
+            output_file: path to write to, or ``""`` to return the PNG buffer.
 
         Returns:
-            str:
-                * empty string if an error occurred
-                * PNG buffer
-                * the output file path (UTF-8) if output_file was provided and the file was created
+            The PNG buffer (or output path), or ``""`` on error.
         """
         data = self._toImage(
             text=text, font_size=font_size, output_file=output_file, output_format="png"
         )
-        if data:
-            return data
-        else:
-            return ""
+        return data if data else ""
 
-    def toPDF(self, text=None, font_size=None, output_file=""):
-        """
+    def toPDF(
+        self,
+        text: str | None = None,
+        font_size: int | None = None,
+        output_file: str = "",
+    ) -> str | bytes:
+        """Render ``text`` to PDF.
 
         Args:
-            text (str):
-            font_size (int):
-            output_file (str):
+            text: text to render; falls back to ``self.text``.
+            font_size: font size to use; ``None`` reuses ``self.font_size``.
+            output_file: path to write to, or ``""`` to return the PDF buffer.
 
         Returns:
-            str:
-                * empty string if an error occurred
-                * PDF buffer
-                * the output file path (UTF-8) if output_file was provided and the file was created
+            The PDF buffer (or output path), or ``""`` on error.
         """
         data = self._toImage(
             text=text, font_size=font_size, output_file=output_file, output_format="pdf"
         )
-        if data:
-            return data
-        else:
-            return ""
+        return data if data else ""
 
 
-def test():
-    hb = HarfBuzzRenderer()
-    hb.updateShapers()
-    print(hb.all_shapers)
-    hb.openFont("test/EBGaramond12-Regular.otf")
-    text = "Office staff"
-    print(hb.toJson(text=text))
-    hb.margin = 0
-    hb.features = ["+dlig"]
-    size = 72
-    print(hb.toSVG(text=text, font_size=size))
-    print(
-        hb.toSVG(text=text, font_size=size, output_file="test/EBGaramond12-Regular.svg")
-    )
-    print(
-        hb.toPNG(text=text, font_size=size, output_file="test/EBGaramond12-Regular.png")
-    )
-    print(
-        hb.toPDF(text=text, font_size=size, output_file="test/EBGaramond12-Regular.pdf")
-    )
-    help(hb)
+def main() -> None:
+    """CLI entry point: ``hb_render font_file [text] [font_size]``.
 
-
-def main():
+    Shapes and renders the given text with the given font and prints the SVG.
+    """
     if len(sys.argv) > 1:
         hb = HarfBuzzRenderer()
         hb.openFont(sys.argv[1])
-        hb.text = unicode(sys.argv[2] if len(sys.argv) > 2 else "O")
-        hb.font_size = int(sys.argv[3] if len(sys.argv) > 3 else "20")
+        hb.text = sys.argv[2] if len(sys.argv) > 2 else "O"
+        hb.font_size = int(sys.argv[3]) if len(sys.argv) > 3 else 20
         print(hb.toSVG())
     else:
         print("hb_render font_file [text] [font_size]")

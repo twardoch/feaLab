@@ -1,35 +1,46 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes to this project are documented here.
+This project follows [Semantic Versioning](https://semver.org/) with git tags.
 
-## [Unreleased] - 2025-06-29
-
-### Added
-- New `hb_scripts3.py` module for Unicode to OpenType script tag conversion
-  - Supports conversion between ISO 15924 tags and OpenType script tags
-  - Implements `updateLanguageSystemsInFea()` function to automatically update language systems in FEA files
-  - Uses harfpy (Python 3 bindings for HarfBuzz)
-  - Provides functions: `isoScript()`, `otScripts()`, `otScript()`, `charScript()`, `getIsoToOtScriptMap()`
+## [Unreleased]
 
 ### Changed
-- Updated installation script (`install-macos.command`) to use more modern conventions
-- Various minor updates and improvements to the codebase
+- **Python 3 migration.** `hb_render.py` was Python 2 (`unicode()`, `%`
+  formatting, `type() ==`); it now runs on Python 3.9+ with full type hints.
+- **Modern packaging.** Replaced `setup.py` with `pyproject.toml` using
+  hatchling + hatch-vcs, so the version comes from the git `vX.Y.Z` tag. The
+  console script `hb_render` is preserved.
+- **Lazy HarfBuzz binding.** `hb_scripts3.py` no longer imports `harfbuzz`
+  (harfpy) at module load, so the package — and its `.fea` `languagesystem`
+  rewriting — imports and works even where harfpy is not installed. The
+  deprecated `from fontTools.misc.py23 import *` was removed (`byteord` →
+  `ord`).
+- Rewrote the README and Jekyll docs (now the JustTheDocs remote theme) to
+  follow the project style guide.
 
-### Technical Details
-- The project currently targets Python 2.7 (as per setup.py)
-- Uses HarfBuzz bindings for font rendering and shaping operations
-- Depends on the `sh` module for command-line tool integration
+### Added
+- **Test suite** (`tests/`): 11 pytest cases covering `languagesystem`
+  round-trips (order, de-duplication, idempotency, feature-code preservation),
+  the no-op writers, and import-without-HarfBuzz smoke tests.
+- **CI** (`.github/workflows/ci.yml`): ruff + ruff-format + mypy + pytest on
+  Python 3.9–3.13.
+- **Release workflow** (`.github/workflows/release.yml`): tag-triggered build,
+  PyPI trusted publishing, and GitHub release.
+- Type hints and explanatory docstrings across all modules, aimed at readers
+  who know Python but not OpenType.
+- Project icon at `docs/assets/icon.png`.
 
-## [0.3.0] - Previous Release
+### Fixed
+- `hb_render` warnings now name the right tool (`hb-shape` vs `hb-view`).
+- Missing-tool paths raise or warn cleanly instead of `NameError` on the
+  unguarded `hb_shape` / `hb_view` symbols.
+
+## [0.3.0] - Previous release
 
 ### Features
-- HarfBuzz renderer wrapper (`hb_render.py`) for `hb-view` and `hb-shape` utilities
-- Placeholder writers for kern and mark features
-- Basic documentation generation using pdoc
-- macOS installation helper script
-
-### Dependencies
-- sh>=1.11
-- harfbuzz (system dependency)
-- Optional: pdoc for documentation generation
-- Optional: pandoc for README conversion
+- HarfBuzz renderer wrapper (`hb_render.py`) for `hb-view` and `hb-shape`.
+- `hb_scripts3.py` for Unicode ↔ OpenType script-tag conversion and
+  `languagesystem` updates.
+- Placeholder no-op writers for kern and mark features.
+- Documentation generation via pdoc; macOS installation helper.
