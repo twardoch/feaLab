@@ -28,19 +28,23 @@ generation.
 ## Next
 
 ### 1. In-process shaping
+
 Swap the `sh` + CLI HarfBuzz path for `uharfbuzz`. This removes the external
 binary requirement, makes output deterministic across HarfBuzz builds, and lets
 the render tests run anywhere. Keep the current CLI wrapper behind a flag for
 parity during the transition.
 
 ### 2. Fuller test coverage
+
 Cover the HarfBuzz-dependent paths behind availability guards: real shaping in
 `hb_render`, and the cmap-driven branch of `updateLanguageSystemsInFea`.
 
 ### 3. Feature writers
+
 Decide the fate of the no-op writers. If ufo2ft still needs a "skip this
 feature" hook, keep and document them; otherwise remove them.
 
 ### 4. Publish
+
 Regenerate the API docs from the new code and publish the modernized release to
 PyPI.

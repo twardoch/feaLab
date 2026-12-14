@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/) with git tags.
 ## [Unreleased]
 
 ### Changed
+
 - **Python 3 migration.** `hb_render.py` was Python 2 (`unicode()`, `%`
   formatting, `type() ==`); it now runs on Python 3.9+ with full type hints.
 - **Modern packaging.** Replaced `setup.py` with `pyproject.toml` using
@@ -20,6 +21,7 @@ This project follows [Semantic Versioning](https://semver.org/) with git tags.
   follow the project style guide.
 
 ### Added
+
 - **Test suite** (`tests/`): 11 pytest cases covering `languagesystem`
   round-trips (order, de-duplication, idempotency, feature-code preservation),
   the no-op writers, and import-without-HarfBuzz smoke tests.
@@ -32,6 +34,7 @@ This project follows [Semantic Versioning](https://semver.org/) with git tags.
 - Project icon at `docs/assets/icon.png`.
 
 ### Fixed
+
 - `hb_render` warnings now name the right tool (`hb-shape` vs `hb-view`).
 - Missing-tool paths raise or warn cleanly instead of `NameError` on the
   unguarded `hb_shape` / `hb_view` symbols.
@@ -39,6 +42,7 @@ This project follows [Semantic Versioning](https://semver.org/) with git tags.
 ## [0.3.0] - Previous release
 
 ### Features
+
 - HarfBuzz renderer wrapper (`hb_render.py`) for `hb-view` and `hb-shape`.
 - `hb_scripts3.py` for Unicode ↔ OpenType script-tag conversion and
   `languagesystem` updates.

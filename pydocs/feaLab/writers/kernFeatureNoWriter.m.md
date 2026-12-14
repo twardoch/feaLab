@@ -1,18 +1,19 @@
-Module feaLab.writers.kernFeatureNoWriter
------------------------------------------
+## Module feaLab.writers.kernFeatureNoWriter
 
-Classes
+## Classes
+
+KernFeatureWriter
+Skips generating the kern feature.
+
+```
+Ancestors (in MRO)
+------------------
+feaLab.writers.kernFeatureNoWriter.KernFeatureWriter
+__builtin__.object
+
+Methods
 -------
-KernFeatureWriter 
-    Skips generating the kern feature.
+__init__(self, font)
 
-    Ancestors (in MRO)
-    ------------------
-    feaLab.writers.kernFeatureNoWriter.KernFeatureWriter
-    __builtin__.object
-
-    Methods
-    -------
-    __init__(self, font)
-
-    write(self, linesep='\n')
+write(self, linesep='\n')
+```
